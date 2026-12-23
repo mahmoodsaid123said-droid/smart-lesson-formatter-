@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>منسّق الدروس الذكي</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#1e293b" />
+  <style>
+    :root {
+      --title-red: #b91c1c;
+      --example-blue: #1d4ed8;
+      --arabic-black: #0f172a;
+      --border-gold: #92400e;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Tahoma, Arial, sans-serif;
+      background: #f1f5f9;
+      color: var(--arabic-black);
+    }
+    .app-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: space-between;
+      align-items: center;
+      padding: 12px 16px;
+      background: #0f172a;
+      color: #fff;
+    }
+    .app-bar button {
+      border: 0;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-weight: 700;
+      cursor: pointer;
+      background: #2563eb;
+      color: #fff;
+    }
+    .app-bar button.secondary { background: #334155; }
+    .container {
+      max-width: 1100px;
+      margin: 16px auto;
+      padding: 0 12px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    @media (max-width: 850px) {
+      .container { grid-template-columns: 1fr; }
+    }
+    textarea {
+      width: 100%;
+      min-height: 460px;
+      padding: 14px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      font-size: 15px;
+      line-height: 1.7;
+      resize: vertical;
+      background: #fff;
+    }
+    .sheet {
+      background: #fff;
+      padding: 22px;
+      border-radius: 10px;
+      border: 3px double var(--border-gold);
+      min-height: 460px;
+    }
+    .line-title { color: var(--title-red); font-weight: 800; font-size: 1.15rem; margin: 10px 0 4px; }
+    .line-example { color: var(--example-blue); font-weight: 600; margin: 4px 0; padding-right: 10px; border-right: 3px solid var(--example-blue); }
+    .line-note { color: var(--arabic-black); margin: 4px 0; }
+    .heatmap-box {
+      max-width: 1100px;
+      margin: 0 auto 24px;
+      padding: 14px;
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+    }
+    .heatmap-grid {
+      display: grid;
+      grid-template-columns: repeat(10, 1fr);
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .hm-cell { height: 24px; border-radius: 5px; background: #e2e8f0; }
+    .hm-1 { background: #86efac; }
+    .hm-2 { background: #4ade80; }
+    .hm-3 { background: #16a34a; }
+    .hm-4 { background: #14532d; }
+    @page { size: A4; margin: 12mm; }
+    @media print {
+      .no-print { display: none !important; }
+      body { background: #fff; }
+      .container { display: block; margin: 0; padding: 0; }
+      .sheet { border: 2px solid var(--border-gold); border-radius: 0; min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <header class="app-bar no-print">
+    <strong>منسّق الدروس الذكي</strong>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button type="button" id="btn-format">تنسيق وتلوين</button>
+      <button type="button" class="secondary" id="btn-print">طباعة / A4 PDF</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <textarea id="raw-input" class="no-print" placeholder="اكتب الدرس هنا...
+مثال:
+# عنوان الدرس
+مثال: جملة أو قاعدة تطبيقية
+ملاحظة أو شرح عادي"></textarea>
+
+    <section id="formatted-sheet" class="sheet" aria-label="معاينة الدرس"></section>
+  </main>
+
+  <section class="heatmap-box no-print">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <strong>خريطة حرارة المذاكرة (آخر 30 يوم)</strong>
+      <span id="hm-summary"></span>
+    </div>
+    <div id="hm-grid" class="heatmap-grid"></div>
+  </section>
+
+  <script>
+    const STORAGE_TEXT = "slf_lesson_text_v1";
+    const STORAGE_HM = "slf_heatmap_v1";
+    const rawEl = document.getElementById("raw-input");
+    const sheetEl = document.getElementById("formatted-sheet");
+
+    function renderLesson(recordActivity = false) {
+      const text = rawEl.value || "";
+      localStorage.setItem(STORAGE_TEXT, text);
+      const lines = text.split(/\r?\n/).filter(l => l.trim().length > 0);
+      sheetEl.innerHTML = "";
+
+      lines.forEach(line => {
+        const p = document.createElement("p");
+        const clean = line.trim();
+        if (clean.startsWith("#") || clean.endsWith(":")) {
+          p.className = "line-title";
+          p.textContent = clean.replace(/^#+\s*/, "");
+        } else if (clean.startsWith("مثال") || clean.startsWith("Ex:") || clean.startsWith("-")) {
+          p.className = "line-example";
+          p.textContent = clean;
+        } else {
+          p.className = "line-note";
+          p.textContent = clean;
+        }
+        sheetEl.appendChild(p);
+      });
+
+      if (recordActivity && lines.length > 0) {
+        const key = new Date().toISOString().slice(0, 10);
+        const hm = JSON.parse(localStorage.getItem(STORAGE_HM) || "{}");
+        const weight = Math.max(1, Math.min(4, Math.ceil(lines.length / 10)));
+        hm[key] = Math.min(4, (hm[key] || 0) + weight);
+        localStorage.setItem(STORAGE_HM, JSON.stringify(hm));
+        renderHeatmap();
+      }
+    }
+
+    function renderHeatmap() {
+      const grid = document.getElementById("hm-grid");
+      const summary = document.getElementById("hm-summary");
+      const hm = JSON.parse(localStorage.getItem(STORAGE_HM) || "{}");
+      grid.innerHTML = "";
+      let active = 0;
+
+      for (let i = 29; i >= 0; i--) {
+        const d = new Date();
+        d.setDate(d.getDate() - i);
+        const key = d.toISOString().slice(0, 10);
+        const lvl = hm[key] || 0;
+        if (lvl > 0) active++;
+        const cell = document.createElement("div");
+        cell.className = "hm-cell" + (lvl ? ` hm-${lvl}` : "");
+        cell.title = `${key}: مستوى ${lvl}/4`;
+        grid.appendChild(cell);
+      }
+      summary.textContent = `أيام نشطة: ${active} / 30`;
+    }
+
+    document.getElementById("btn-format").addEventListener("click", () => renderLesson(true));
+    document.getElementById("btn-print").addEventListener("click", () => window.print());
+
+    rawEl.value = localStorage.getItem(STORAGE_TEXT) || "# الدرس الأول\nمثال: She has been studying for two hours.\nشرح القاعدة الأساسية باللغة العربية.";
+    renderLesson(false);
+    renderHeatmap();
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+  </script>
+</body>
+</html>
